@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="./styles.css">
+
+    <title>Enterprise Identity &amp; Access Registry</title>
+</head>
+<body>
+    <div class="text-center">
+        <h1>
+            Enterprise Identity &amp; Access Registry
+        </h1>
+        <button onclick="getAll()">View All Identities</button>
+        <span>||</span>
+
+        <!-- The field selector decides which of the three read paths runs. Its values are the
+             ones query.js and the chaincode expect, so they are sent through unchanged. -->
+        <select id="search-field">
+            <option value="key">Unique ID</option>
+            <option value="department">Department</option>
+            <option value="clearance_status">Clearance Status</option>
+        </select>
+        <input id="search-input" type="text" placeholder="e.g. EMP001">
+        <button onclick="search()">Search</button>
+        <div id="show-identity"></div>
+    </div>
+
+    <div class="text-center form-container">
+        <h3>Create Identity</h3>
+        <!-- Every input name here is the API contract: it becomes params.<name> in createCar.js -->
+        <form id="createForm" action="" name="createIdentity">
+            <div>
+                <label for="">Unique ID</label>
+                <input name="key" placeholder="EMP007" required />
+            </div>
+
+            <div>
+                <label for="">Name</label>
+                <input name="employee_name" required />
+            </div>
+
+            <!-- Dropdowns rather than free text: CouchDB matching is exact and case-sensitive,
+                 so a typed "it" would never match a stored "IT". -->
+            <div>
+                <label for="">Department</label>
+                <select name="department">
+                    <option value="IT">IT</option>
+                    <option value="HR">HR</option>
+                    <option value="Finance">Finance</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="">Role</label>
+                <select name="role">
+                    <option value="Developer">Developer</option>
+                    <option value="System Admin">System Admin</option>
+                    <option value="Manager">Manager</option>
+                    <option value="Analyst">Analyst</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="">Clearance</label>
+                <select name="clearance_status">
+                    <option value="Active">Active</option>
+                    <option value="Suspended">Suspended</option>
+                    <option value="Revoked">Revoked</option>
+                </select>
+            </div>
+
+            <div>
+                <button type="submit">Create</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="text-center form-container">
+        <h3>Update Clearance Status</h3>
+        <!-- Only the key and the new status, per the brief: no other field is updatable. -->
+        <form id="updateForm" action="" name="updateStatus">
+            <div>
+                <label for="">Unique ID</label>
+                <input name="key" placeholder="EMP001" required />
+            </div>
+
+            <div>
+                <label for="">Clearance</label>
+                <select name="clearance_status">
+                    <option value="Active">Active</option>
+                    <option value="Suspended">Suspended</option>
+                    <option value="Revoked">Revoked</option>
+                </select>
+            </div>
+
+            <div>
+                <button type="submit">Update</button>
+            </div>
+        </form>
+    </div>
+
+    <script>
+
+        // CREATING A NEW IDENTITY
+        const createForm = document.getElementById('createForm')
+
+        // THIS IS AN EVENT LISTENER WHICH WILL RUN WHEN WE CLICK THE CREATE BUTTON
+        createForm.addEventListener("submit", function(event) {
+            event.preventDefault()
+            const bodyParam = new URLSearchParams( new FormData(createForm) )
+
+                //CALLING CREATE API
+                fetch('http://localhost:3000/create', {
+                    method: 'POST',
+                    body: bodyParam
+                })
+                .then(res => {
+                    return res.json()
+                })
+                .then( parsedRes => {
+                    alert(parsedRes.message)
+                    // Refresh the list so a successful create is visible straight away
+                    getAll()
+                })
+                .catch(err => {
+                    console.error({ err })
+                })
+        });
+
+        // UPDATE: CHANGING THE CLEARANCE STATUS
+        const updateForm = document.getElementById('updateForm')
+
+        // THIS IS AN EVENT LISTENER WHICH WILL RUN WHEN WE CLICK THE UPDATE BUTTON
+        updateForm.addEventListener("submit", function(event) {
+            event.preventDefault()
+            const bodyParam = new URLSearchParams( new FormData(updateForm) )
+
+                //CALLING UPDATE API
+                fetch('http://localhost:3000/update', {
+                    method: 'POST',
+                    body: bodyParam
+                })
+                .then(res => {
+                    if(res.status !== 200){
+                        alert('Unable to update')
+                        return
+                    }
+                    return res.json()
+                })
+                .then( parsedRes => {
+                    alert( parsedRes.message )
+                    getAll()
+                })
+                .catch(err => {
+                    alert(err.message)
+                    console.error({ err })
+                })
+        });
+
+
+        //SEARCH DATA
+        function search(){
+            // extracting the chosen field and the value from the input field
+            const field = document.getElementById('search-field').value
+            const value = document.getElementById('search-input').value
+            getAll( field, value )
+        }
+
+        // GETTING IDENTITY DATA FROM API.
+        // One function builds all three read URLs: no arguments is read-all, 'key' is the
+        // single-ID lookup, anything else is a CouchDB rich query.
+        function getAll( field, value ){
+            let api = 'http://localhost:3000/get-identity'
+            if( field === 'key' && value ){
+                // encodeURIComponent, so a value with a space or & cannot break the query string
+                api += '?key=' + encodeURIComponent(value)
+            } else if( field && value ){
+                api += '?field=' + encodeURIComponent(field) + '&value=' + encodeURIComponent(value)
+            }
+
+            fetch(api)
+                .then( res => {
+                    return res.json();
+                })
+                .then( parsedRes => {
+                    // getting the html container with id=show-identity
+                    const identityContainer = document.getElementById('show-identity')
+
+                    //CLEANING EXISTING IDENTITY HTML NODE/ELEMENT
+                    while (identityContainer.hasChildNodes()) {
+                        identityContainer.removeChild(identityContainer.firstChild);
+                    }
+
+                    // A search that matches nothing returns an empty array, which would
+                    // otherwise render as a blank page and look like a failure.
+                    if( parsedRes.length === 0 ){
+                        identityContainer.insertAdjacentHTML('beforeend', '<p>No matching identities</p>')
+                        return
+                    }
+
+                    let identityMarkup = '';
+                    parsedRes.forEach( item => {
+                        identityMarkup = identityMarkup +
+                            `<div class="identity-item">
+                                <p>ID: ${ item.Key }</p>
+                                <p>Name: ${ item.Record.employee_name }</p>
+                                <p>Department: ${ item.Record.department }</p>
+                                <p>Role: ${ item.Record.role }</p>
+                                <p>Clearance: ${ item.Record.clearance_status }</p>
+                            </div>`
+                    })
+
+                    // Adding new identity data markup
+                    identityContainer.insertAdjacentHTML('beforeend', identityMarkup)
+                })
+                .catch(err => {
+                    alert('Operation failed')
+                    console.error({ err })
+                })
+        }
+
+
+    </script>
+</body>
+</html>

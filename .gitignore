@@ -1,0 +1,10 @@
+# Dependencies — regenerate with `npm install`
+node_modules/
+/package-lock.json
+
+# Fabric identities — regenerate with enrollAdmin.js and registerUser.js
+wallet/
+/hfc-key-store/
+
+# OS / editor noise
+.DS_Store
